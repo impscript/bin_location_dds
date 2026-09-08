@@ -291,20 +291,6 @@ export const WarehouseProvider = ({ children }) => {
                     if (p?.id) targetId = p.id;
                 }
 
-                // If barcode is provided, check for duplicate barcode on other products
-                if (updatedFields.barcode && updatedFields.barcode.trim()) {
-                    const cleanBarcode = updatedFields.barcode.trim();
-                    const { data: existing, error: checkErr } = await supabase
-                        .from('products')
-                        .select('id, ns_code, ns_name')
-                        .eq('barcode', cleanBarcode)
-                        .neq('id', targetId)
-                        .limit(1);
-
-                    if (!checkErr && existing && existing.length > 0) {
-                        throw new Error(`บาร์โค้ด '${cleanBarcode}' ถูกใช้แล้วโดยสินค้า ${existing[0].ns_code} (${existing[0].ns_name})`);
-                    }
-                }
 
                 const payload = {
                     ...updatedFields,
