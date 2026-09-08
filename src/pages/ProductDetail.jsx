@@ -1,10 +1,11 @@
 import React from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useWarehouse } from '../context/WarehouseContext';
-import { ArrowLeft, Package, Boxes, MapPin, Tag, Clock, ArrowUpRight, ArrowDownLeft, AlertCircle, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Package, Boxes, MapPin, Tag, Clock, ArrowUpRight, ArrowDownLeft, AlertCircle, RefreshCw, Edit3 } from 'lucide-react';
 import { format } from 'date-fns';
 import clsx from 'clsx';
 import CopyBadge from '../components/CopyBadge';
+import EditProductModal from '../components/EditProductModal';
 
 const ProductDetail = () => {
     const { productId } = useParams();
@@ -12,6 +13,7 @@ const ProductDetail = () => {
     const productData = getProductData(productId);
     const [history, setHistory] = React.useState([]);
     const [loadingHistory, setLoadingHistory] = React.useState(false);
+    const [isEditModalOpen, setIsEditModalOpen] = React.useState(false);
 
     React.useEffect(() => {
         const fetchHistory = async () => {
@@ -48,20 +50,31 @@ const ProductDetail = () => {
     return (
         <div className="space-y-6 max-w-5xl mx-auto">
             {/* Header / Breadcrumb */}
-            <div className="flex items-center gap-3">
-                <Link to="/" className="p-2 hover:bg-slate-100 rounded-full transition">
-                    <ArrowLeft className="h-6 w-6 text-slate-600" />
-                </Link>
-                <div>
-                    <div className="flex items-center gap-2 text-sm text-slate-500 mb-1">
-                        <Link to="/" className="hover:text-blue-600">Dashboard</Link>
-                        <span>/</span>
-                        <span className="text-slate-900">Product Detail</span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                    <Link to="/" className="p-2 hover:bg-slate-100 rounded-full transition">
+                        <ArrowLeft className="h-6 w-6 text-slate-600" />
+                    </Link>
+                    <div>
+                        <div className="flex items-center gap-2 text-sm text-slate-500 mb-1">
+                            <Link to="/" className="hover:text-blue-600">Dashboard</Link>
+                            <span>/</span>
+                            <span className="text-slate-900">Product Detail</span>
+                        </div>
+                        <h1 className="text-2xl md:text-3xl font-bold text-slate-900 break-words line-clamp-2" title={info.nsName || info.name}>
+                            {info.nsName || info.name}
+                        </h1>
                     </div>
-                    <h1 className="text-2xl md:text-3xl font-bold text-slate-900 break-words line-clamp-2" title={info.nsName || info.name}>
-                        {info.nsName || info.name}
-                    </h1>
                 </div>
+
+                <button
+                    type="button"
+                    onClick={() => setIsEditModalOpen(true)}
+                    className="self-start sm:self-auto flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white rounded-xl shadow-sm text-sm font-semibold transition"
+                >
+                    <Edit3 className="w-4 h-4" />
+                    <span>แก้ไขข้อมูลสินค้า</span>
+                </button>
             </div>
 
             {/* Product Overview Card */}
@@ -297,6 +310,13 @@ const ProductDetail = () => {
                     </table>
                 </div>
             </div>
+
+            {/* Edit Product Modal */}
+            <EditProductModal
+                isOpen={isEditModalOpen}
+                onClose={() => setIsEditModalOpen(false)}
+                productInfo={info}
+            />
         </div>
     );
 };

@@ -281,6 +281,47 @@ export const WarehouseProvider = ({ children }) => {
                 });
                 if (error) throw error;
             },
+            updateProduct: async (productId, updatedFields) => {
+                if (!productId) throw new Error('Product ID is required');
+
+                let targetId = productId;
+                // If targetId is not a UUID, check if it's an ns_code
+                if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId)) {
+                    const { data: p } = await supabase.from('products').select('id').eq('ns_code', targetId).single();
+                    if (p?.id) targetId = p.id;
+                }
+
+                // If barcode is provided, check for duplicate barcode on other products
+                if (updatedFields.barcode && updatedFields.barcode.trim()) {
+                    const cleanBarcode = updatedFields.barcode.trim();
+                    const { data: existing, error: checkErr } = await supabase
+                        .from('products')
+                        .select('id, ns_code, ns_name')
+                        .eq('barcode', cleanBarcode)
+                        .neq('id', targetId)
+                        .limit(1);
+
+                    if (!checkErr && existing && existing.length > 0) {
+                        throw new Error(`บาร์โค้ด '${cleanBarcode}' ถูกใช้แล้วโดยสินค้า ${existing[0].ns_code} (${existing[0].ns_name})`);
+                    }
+                }
+
+                const payload = {
+                    ...updatedFields,
+                    updated_at: new Date().toISOString()
+                };
+
+                const { data, error } = await supabase
+                    .from('products')
+                    .update(payload)
+                    .eq('id', targetId)
+                    .select()
+                    .single();
+
+                if (error) throw error;
+                await fetchData(); // Invalidate cache & refresh all warehouse data
+                return data;
+            },
             importData,
             clearAllData,
             refreshData: fetchData,
