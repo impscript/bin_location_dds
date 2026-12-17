@@ -108,31 +108,59 @@ BEGIN
                 result := jsonb_set(result, '{products_updated}', (COALESCE((result->>'products_updated')::int, 0) + 1)::text::jsonb);
             END IF;
 
-            -- 2. Upsert Bin (auto-create if not exists, parse zone from bin_code)
+            -- 2. Upsert Bin (auto-create if not exists, handle Special Zones first, then parse Standard Zone)
             v_bin_code := TRIM(row_data->>'bin_code');
             IF v_bin_code IS NOT NULL AND v_bin_code != '' THEN
                 SELECT id INTO v_bin_id FROM bins WHERE bin_code = v_bin_code LIMIT 1;
                 
                 IF v_bin_id IS NULL THEN
+                    v_zone_id := NULL;
                     v_parts := string_to_array(v_bin_code, ' ');
-                    IF array_length(v_parts, 1) > 1 THEN
-                        v_zone_name := LEFT(v_parts[array_length(v_parts, 1)], 1);
-                    ELSE
-                        v_zone_name := LEFT(v_bin_code, 1);
-                    END IF;
-                    v_zone_name := UPPER(v_zone_name);
-                    
-                    -- Find or create the zone
-                    SELECT id INTO v_zone_id FROM zones WHERE UPPER(name) = v_zone_name LIMIT 1;
+
+                    -- 2a. Exact match against existing zones (handles Special Zones like 'OB_Folio Full Pallet', 'PKN_Damage (DS)', 'E-Com', etc.)
+                    SELECT id INTO v_zone_id FROM zones WHERE LOWER(name) = LOWER(v_bin_code) LIMIT 1;
+
+                    -- 2b. Prefix match for Special Zones with sub-bins (e.g. 'Demo-Chula' -> 'DEMO', 'E-Com_Ream' -> 'E-Com')
                     IF v_zone_id IS NULL THEN
-                        INSERT INTO zones (name, type, sort_order) 
-                        VALUES (v_zone_name, 'standard', ASCII(v_zone_name) - 64)
-                        RETURNING id INTO v_zone_id;
+                        IF v_bin_code ILIKE 'Demo-%' OR v_bin_code ILIKE 'DEMO%' THEN
+                            SELECT id INTO v_zone_id FROM zones WHERE UPPER(name) = 'DEMO' LIMIT 1;
+                        ELSIF v_bin_code ILIKE 'E-Com%' THEN
+                            SELECT id INTO v_zone_id FROM zones WHERE LOWER(name) = 'e-com' LIMIT 1;
+                        ELSE
+                            SELECT id INTO v_zone_id FROM zones
+                            WHERE type = 'special' AND LOWER(v_bin_code) LIKE LOWER(name) || '%'
+                            ORDER BY LENGTH(name) DESC
+                            LIMIT 1;
+                        END IF;
+                    END IF;
+
+                    -- 2c. Fallback to Standard Zone parsing (e.g. 'OB_Non A1-1' -> 'A')
+                    IF v_zone_id IS NULL THEN
+                        IF array_length(v_parts, 1) > 1 THEN
+                            v_zone_name := LEFT(v_parts[array_length(v_parts, 1)], 1);
+                        ELSE
+                            v_zone_name := LEFT(v_bin_code, 1);
+                        END IF;
+                        v_zone_name := UPPER(v_zone_name);
+
+                        SELECT id INTO v_zone_id FROM zones WHERE UPPER(name) = v_zone_name LIMIT 1;
+                        IF v_zone_id IS NULL THEN
+                            INSERT INTO zones (name, type, sort_order) 
+                            VALUES (v_zone_name, 'standard', ASCII(v_zone_name) - 64)
+                            RETURNING id INTO v_zone_id;
+                        END IF;
                     END IF;
                     
-                    -- Create bin with shelf = last part of bin_code
+                    -- Create bin with shelf = last part of bin_code (or full bin_code for special zones)
                     INSERT INTO bins (bin_code, zone_id, shelf)
-                    VALUES (v_bin_code, v_zone_id, v_parts[array_length(v_parts, 1)])
+                    VALUES (
+                        v_bin_code,
+                        v_zone_id,
+                        CASE
+                            WHEN EXISTS (SELECT 1 FROM zones z WHERE z.id = v_zone_id AND z.type = 'special') THEN v_bin_code
+                            ELSE v_parts[array_length(v_parts, 1)]
+                        END
+                    )
                     RETURNING id INTO v_bin_id;
                     
                     result := jsonb_set(result, '{bins_created}', (COALESCE((result->>'bins_created')::int, 0) + 1)::text::jsonb);
